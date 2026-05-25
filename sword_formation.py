@@ -2,7 +2,7 @@ import numpy as np
 from pyrr import Matrix44, Vector3, Quaternion
 
 
-NUM_SWORDS = 12
+NUM_SWORDS = 36
 TRANSITION_SPEED = 4.0  # how fast swords lerp to target (units/sec)
 
 

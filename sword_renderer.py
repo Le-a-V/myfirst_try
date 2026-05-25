@@ -15,7 +15,7 @@ VERTEX_SHADER = """
 
     uniform mat4 u_view;
     uniform mat4 u_projection;
-    uniform mat4 u_model[12];
+    uniform mat4 u_model[36];
 
     out vec3 v_normal;
     out vec3 v_color;
@@ -102,13 +102,15 @@ PARTICLE_FRAGMENT = """
 
 # ─── Sword mesh generator ──────────────────────────────────
 
-def create_sword_mesh():
+def create_sword_mesh(scale=0.3):
     """Generate a simple sword as a collection of box primitives."""
     all_verts = []
     all_norms = []
     all_colors = []
 
     def add_box(cx, cy, cz, sx, sy, sz, color):
+        cx *= scale; cy *= scale; cz *= scale
+        sx *= scale; sy *= scale; sz *= scale
         x0, x1 = cx - sx / 2, cx + sx / 2
         y0, y1 = cy - sy / 2, cy + sy / 2
         z0, z1 = cz - sz / 2, cz + sz / 2
@@ -295,9 +297,9 @@ class SwordRenderer:
             self.sword_prog["u_time"].write(np.array([time], dtype=np.float32).tobytes())
 
             # Write all model matrices as a uniform array
-            all_mats = np.zeros((12, 16), dtype=np.float32)
+            all_mats = np.zeros((36, 16), dtype=np.float32)
             for i, mat in enumerate(self.current_models):
-                if i >= 12:
+                if i >= 36:
                     break
                 all_mats[i] = np.array(mat, dtype=np.float32).flatten()
             self.sword_prog["u_model"].write(all_mats.tobytes())
