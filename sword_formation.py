@@ -115,11 +115,7 @@ class SwordFormation:
             targets = self._spiral_formation(hand_info, center_3d, depth_factor, dt)
         elif finger_count == 1:
             targets = self._line_formation(hand_info, center_3d, depth_factor)
-        elif finger_count == 3:
-            targets = self._triangle_formation(center_3d, depth_factor, dt)
-        elif finger_count == 4:
-            targets = self._square_formation(center_3d, depth_factor)
-        else:  # 5
+        else:  # 3, 4, 5 fingers → default circle
             targets = self._circle_formation(center_3d, depth_factor, dt)
 
         # Smooth lerp toward targets
