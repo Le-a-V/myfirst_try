@@ -2,8 +2,6 @@ import numpy as np
 import moderngl
 import glfw
 from pyrr import Matrix44, Vector3
-import threading
-import time
 
 
 # ─── Shaders ────────────────────────────────────────────────
@@ -15,20 +13,19 @@ VERTEX_SHADER = """
     layout(location = 1) in vec3 in_normal;
     layout(location = 2) in vec3 in_color;
 
-    // Per-instance attributes
-    layout(location = 3) in mat4 in_model;
-
     uniform mat4 u_view;
     uniform mat4 u_projection;
+    uniform mat4 u_model[12];
 
     out vec3 v_normal;
     out vec3 v_color;
     out vec3 v_world_pos;
 
     void main() {
-        vec4 world_pos = in_model * vec4(in_position, 1.0);
+        mat4 model = u_model[gl_InstanceID];
+        vec4 world_pos = model * vec4(in_position, 1.0);
         v_world_pos = world_pos.xyz;
-        v_normal = mat3(in_model) * in_normal;
+        v_normal = mat3(model) * in_normal;
         v_color = in_color;
         gl_Position = u_projection * u_view * world_pos;
     }
@@ -62,7 +59,8 @@ FRAGMENT_SHADER = """
         vec3 specular = spec * vec3(1.0, 0.95, 0.7) * 0.6;
 
         float fresnel = pow(1.0 - abs(dot(N, V)), 3.0);
-        vec3 rim = fresnel * vec3(0.3, 0.5, 0.9) * 0.3;
+        float pulse = 0.7 + 0.3 * sin(u_time * 2.0 + v_world_pos.y);
+        vec3 rim = fresnel * vec3(0.3, 0.5, 0.9) * 0.3 * pulse;
 
         frag_color = vec4(ambient + diffuse + specular + rim, 1.0);
     }
@@ -132,15 +130,10 @@ def create_sword_mesh():
                     all_norms.append(normal)
                     all_colors.append(color)
 
-    # Blade - long silver box
     add_box(0, 1.8, 0, 0.06, 3.2, 0.02, [0.85, 0.88, 0.95])
-    # Blade tip - small pyramid-ish box
     add_box(0, 3.35, 0, 0.03, 0.25, 0.01, [0.9, 0.92, 0.98])
-    # Guard - gold cross piece
     add_box(0, 0.15, 0, 0.35, 0.06, 0.06, [0.85, 0.7, 0.2])
-    # Handle - dark grip
     add_box(0, -0.65, 0, 0.05, 1.5, 0.04, [0.25, 0.2, 0.15])
-    # Pommel
     add_box(0, -1.42, 0, 0.08, 0.12, 0.06, [0.7, 0.6, 0.3])
 
     verts = np.array(all_verts, dtype=np.float32)
@@ -153,7 +146,7 @@ def create_sword_mesh():
 # ─── Renderer ───────────────────────────────────────────────
 
 class SwordRenderer:
-    def __init__(self, width=1280, height=720, title="Sword Array"):
+    def __init__(self, width=1280, height=720):
         self.width = width
         self.height = height
         self.window = None
@@ -163,6 +156,8 @@ class SwordRenderer:
         self.particle_prog = None
         self.sword_vao = None
         self.sword_vertex_count = 0
+        self.instance_vbo = None
+        self.sword_vbo = None
         self.particle_vao = None
         self.particle_count = 100
 
@@ -218,11 +213,13 @@ class SwordRenderer:
         verts, norms, colors = create_sword_mesh()
         self.sword_vertex_count = len(verts)
 
-        vbo = self.ctx.buffer(np.hstack([verts, norms, colors]).tobytes())
+        self.sword_vbo = self.ctx.buffer(
+            np.hstack([verts, norms, colors]).tobytes()
+        )
 
         self.sword_vao = self.ctx.vertex_array(
             self.sword_prog,
-            [(vbo, "3f 3f 3f", "in_position", "in_normal", "in_color")],
+            [(self.sword_vbo, "3f 3f 3f", "in_position", "in_normal", "in_color")],
         )
 
     def _setup_particles(self):
@@ -290,30 +287,20 @@ class SwordRenderer:
 
         # ── Render swords ──
         if self.current_models is not None and len(self.current_models) > 0:
-            model_array = np.array(self.current_models, dtype=np.float32)
-            model_buffer = self.ctx.buffer(model_array.tobytes())
-
-            # Bind per-instance model matrices
-            self.sword_vao = self.ctx.vertex_array(
-                self.sword_prog,
-                [
-                    (
-                        self.sword_vao.buffer,
-                        "3f 3f 3f",
-                        "in_position",
-                        "in_normal",
-                        "in_color",
-                    ),
-                    (model_buffer, "16f/i", "in_model"),
-                ],
-            )
-
             self.sword_prog["u_view"].write(self.view.astype(np.float32).tobytes())
             self.sword_prog["u_projection"].write(self.projection.astype(np.float32).tobytes())
             self.sword_prog["u_light_pos"].write(np.array([5.0, 8.0, 5.0], dtype=np.float32).tobytes())
             self.sword_prog["u_camera_pos"].write(self.camera_pos.tobytes())
             self.sword_prog["u_ambient"].write(np.array([0.15, 0.12, 0.2], dtype=np.float32).tobytes())
             self.sword_prog["u_time"].write(np.array([time], dtype=np.float32).tobytes())
+
+            # Write all model matrices as a uniform array
+            all_mats = np.zeros((12, 16), dtype=np.float32)
+            for i, mat in enumerate(self.current_models):
+                if i >= 12:
+                    break
+                all_mats[i] = np.array(mat, dtype=np.float32).flatten()
+            self.sword_prog["u_model"].write(all_mats.tobytes())
 
             self.sword_vao.render(instances=len(self.current_models))
 

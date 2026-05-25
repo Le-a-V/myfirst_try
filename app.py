@@ -22,7 +22,10 @@ def main():
     def camera_thread():
         nonlocal hand_info
         while renderer.running:
-            info, frame = tracker.process()
+            result = tracker.process()
+            if result is None:
+                continue
+            info, frame = result
             if info:
                 with hand_lock:
                     hand_info = info

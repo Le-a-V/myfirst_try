@@ -1,41 +1,41 @@
 import cv2
-import mediapipe as mp
 import numpy as np
-from collections import deque
+import os
+from mediapipe.tasks.python import BaseOptions
+from mediapipe.tasks.python.vision import HandLandmarker, HandLandmarkerOptions, RunningMode
+from mediapipe import Image, ImageFormat
 
-mp_hands = mp.solutions.hands
-mp_draw = mp.solutions.drawing_utils
+
+_MODEL_PATH = os.path.join(os.path.dirname(__file__), "hand_landmarker.task")
 
 
 class HandTracker:
-    def __init__(self, max_hands=1, history=5):
-        self.hands = mp_hands.Hands(
-            static_image_mode=False,
-            max_num_hands=max_hands,
-            min_detection_confidence=0.7,
+    def __init__(self, max_hands=1):
+        options = HandLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=_MODEL_PATH),
+            running_mode=RunningMode.VIDEO,
+            num_hands=max_hands,
+            min_hand_detection_confidence=0.7,
+            min_hand_presence_confidence=0.7,
             min_tracking_confidence=0.7,
         )
+        self.landmarker = HandLandmarker.create_from_options(options)
         self.cap = cv2.VideoCapture(0)
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
         self.prev_fingertips = None
-        self.fingertip_velocity = np.zeros(2)
-
         self.smoothed_center = None
         self.smoothed_depth = None
         self.ema_alpha = 0.3
+        self.timestamp_ms = 0
 
     def read_frame(self):
         ret, frame = self.cap.read()
         if not ret:
-            return None, None
+            return None
         frame = cv2.flip(frame, 1)
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        rgb.flags.writeable = False
-        results = self.hands.process(rgb)
-        rgb.flags.writeable = True
-        return frame, results
+        return frame
 
     def count_fingers(self, landmarks, handedness):
         tips = [4, 8, 12, 16, 20]
@@ -70,8 +70,7 @@ class HandTracker:
         wrist = np.array([landmarks[0].x, landmarks[0].y])
         middle_mcp = np.array([landmarks[9].x, landmarks[9].y])
         palm_size = np.linalg.norm(wrist - middle_mcp)
-        depth = 1.0 / (palm_size + 0.001)
-        return depth
+        return 1.0 / (palm_size + 0.001)
 
     def get_fingertip_direction(self, landmarks):
         idx_tip = np.array([landmarks[8].x, landmarks[8].y])
@@ -97,9 +96,15 @@ class HandTracker:
         return palm_vec / norm
 
     def process(self):
-        frame, results = self.read_frame()
-        if results is None:
-            return None
+        frame = self.read_frame()
+        if frame is None:
+            return None, None
+
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        mp_image = Image(image_format=ImageFormat.SRGB, data=rgb)
+
+        self.timestamp_ms += 16  # ~60fps
+        result = self.landmarker.detect_for_video(mp_image, self.timestamp_ms)
 
         info = {
             "hand_detected": False,
@@ -113,20 +118,20 @@ class HandTracker:
             "landmarks": None,
         }
 
-        if results.multi_hand_landmarks:
+        if result.hand_landmarks and len(result.hand_landmarks) > 0:
             info["hand_detected"] = True
-            landmarks = results.multi_hand_landmarks[0]
-            handedness = results.multi_handedness[0].classification[0].label
+            landmarks = result.hand_landmarks[0]
+            handedness = result.handedness[0][0].category_name
 
-            info["finger_count"] = self.count_fingers(landmarks.landmark, handedness)
-            info["hand_center"] = self.get_hand_center(landmarks.landmark)
-            info["depth"] = self.get_hand_depth(landmarks.landmark)
-            info["palm_dir"] = self.get_palm_orientation(landmarks.landmark)
+            info["finger_count"] = self.count_fingers(landmarks, handedness)
+            info["hand_center"] = self.get_hand_center(landmarks)
+            info["depth"] = self.get_hand_depth(landmarks)
+            info["palm_dir"] = self.get_palm_orientation(landmarks)
             info["landmarks"] = landmarks
 
             if info["finger_count"] >= 2:
-                info["fingertip_dir"] = self.get_fingertip_direction(landmarks.landmark)
-                info["fingertip_mid"] = self.get_fingertip_midpoint(landmarks.landmark)
+                info["fingertip_dir"] = self.get_fingertip_direction(landmarks)
+                info["fingertip_mid"] = self.get_fingertip_midpoint(landmarks)
 
                 if self.prev_fingertips is not None:
                     info["fingertip_velocity"] = (
@@ -149,11 +154,16 @@ class HandTracker:
                     + (1 - self.ema_alpha) * self.smoothed_depth
                 )
 
-            info["smoothed_center"] = self.smoothed_center
-            info["smoothed_depth"] = self.smoothed_depth
+        else:
+            if self.smoothed_center is None:
+                return info, frame
+
+        info["smoothed_center"] = self.smoothed_center
+        info["smoothed_depth"] = self.smoothed_depth or 1.0
 
         return info, frame
 
     def release(self):
         self.cap.release()
         cv2.destroyAllWindows()
+        self.landmarker.close()
