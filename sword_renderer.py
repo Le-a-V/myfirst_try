@@ -15,7 +15,7 @@ VERTEX_SHADER = """
 
     uniform mat4 u_view;
     uniform mat4 u_projection;
-    uniform mat4 u_model[36];
+    uniform mat4 u_model[60];
 
     out vec3 v_normal;
     out vec3 v_color;
@@ -308,9 +308,9 @@ class SwordRenderer:
             self.sword_prog["u_time"].write(np.array([time], dtype=np.float32).tobytes())
 
             # Write all model matrices as a uniform array
-            all_mats = np.zeros((36, 16), dtype=np.float32)
+            all_mats = np.zeros((60, 16), dtype=np.float32)
             for i, mat in enumerate(self.current_models):
-                if i >= 36:
+                if i >= 60:
                     break
                 all_mats[i] = np.array(mat, dtype=np.float32).flatten()
             self.sword_prog["u_model"].write(all_mats.tobytes())

@@ -2,7 +2,7 @@ import numpy as np
 from pyrr import Matrix44, Vector3, Quaternion
 
 
-NUM_SWORDS = 36
+NUM_SWORDS = 60
 TRANSITION_SPEED = 4.0  # how fast swords lerp to target (units/sec)
 
 
@@ -146,48 +146,58 @@ class SwordFormation:
         return targets
 
     def _spiral_formation(self, hand_info, center_3d, radius_factor, dt):
-        """Helix/spiral formation along fingertip direction."""
+        """Double-layer helix along fingertip direction. Inner layer spins faster."""
         ftip_dir = hand_info["fingertip_dir"]
         ftip_mid = hand_info["fingertip_mid"]
         velocity = hand_info["fingertip_velocity"]
 
-        # Map fingertip midpoint to 3D
         spiral_center = self._map_hand_to_3d(ftip_mid, hand_info["smoothed_depth"])
 
-        # Axis direction from 2D to 3D: (dx, dy) -> (dx, dy, 0) essentially
         axis = np.array([ftip_dir[0], -ftip_dir[1], 0.0], dtype=np.float32)
         axis = normalize(axis)
 
-        # Speed from fingertip velocity
         speed = np.linalg.norm(velocity) * 15.0
-        self.spiral_phase += max(speed, 0.3) * dt * 3.0
+        base_speed = max(speed, 0.3) * dt * 3.0
+        self.spiral_phase += base_speed
 
-        radius = 1.5 * radius_factor
-        height_range = 3.0 * radius_factor
-        turns = 3.0
+        perp1 = np.array([-axis[1], axis[0], axis[2]], dtype=np.float32)
+        if np.linalg.norm(perp1) < 0.1:
+            perp1 = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+        perp1 = normalize(perp1)
+        perp2 = normalize(np.cross(axis, perp1))
 
-        targets = []
-        for i in range(self.num_swords):
-            t = i / float(self.num_swords)
-            angle = self.spiral_phase + t * turns * 2.0 * np.pi
+        height_range = 2.5 * radius_factor
+        turns = 4.0
 
-            # Position on helix
-            perp1 = np.array([-axis[1], axis[0], axis[2]], dtype=np.float32)
-            if np.linalg.norm(perp1) < 0.1:
-                perp1 = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-            perp1 = normalize(perp1)
-            perp2 = normalize(np.cross(axis, perp1))
+        half = self.num_swords // 2
+        targets = [None] * self.num_swords
 
+        # Inner layer: smaller radius, faster rotation
+        inner_radius = 0.6 * radius_factor
+        inner_speed = self.spiral_phase * 2.0  # fast
+        for i in range(half):
+            t = i / float(half)
+            angle = inner_speed + t * turns * 2.0 * np.pi
             h = (t - 0.5) * height_range
             radial = perp1 * np.cos(angle) + perp2 * np.sin(angle)
-            pos = spiral_center + axis * h + radial * radius
-
-            # Tangent direction (sword points along the spiral)
+            pos = spiral_center + axis * h + radial * inner_radius
             tangent = -perp1 * np.sin(angle) + perp2 * np.cos(angle)
-            tangent = tangent * 0.3 + axis * 0.7
-            tangent = normalize(tangent)
+            tangent = normalize(tangent * 0.3 + axis * 0.7)
+            targets[i] = (pos, tangent)
 
-            targets.append((pos, tangent))
+        # Outer layer: larger radius, slower rotation
+        outer_radius = 1.2 * radius_factor
+        outer_speed = self.spiral_phase * 0.6  # slow
+        for i in range(half, self.num_swords):
+            t = (i - half) / float(self.num_swords - half)
+            angle = outer_speed + t * turns * 2.0 * np.pi
+            h = (t - 0.5) * height_range
+            radial = perp1 * np.cos(angle) + perp2 * np.sin(angle)
+            pos = spiral_center + axis * h + radial * outer_radius
+            tangent = -perp1 * np.sin(angle) + perp2 * np.cos(angle)
+            tangent = normalize(tangent * 0.3 + axis * 0.7)
+            targets[i] = (pos, tangent)
+
         return targets
 
     def _line_formation(self, hand_info, center_3d, radius_factor):
