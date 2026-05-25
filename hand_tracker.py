@@ -40,24 +40,28 @@ class HandTracker:
     def count_fingers(self, landmarks, handedness):
         tips = [4, 8, 12, 16, 20]
         pips = [3, 6, 10, 14, 18]
+        mcp = [2, 5, 9, 13, 17]
         count = 0
         is_right = handedness == "Right"
 
         for i in range(5):
-            tip_y = landmarks[tips[i]].y
-            pip_y = landmarks[pips[i]].y
+            tip = np.array([landmarks[tips[i]].x, landmarks[tips[i]].y, landmarks[tips[i]].z])
+            pip = np.array([landmarks[pips[i]].x, landmarks[pips[i]].y, landmarks[pips[i]].z])
+            base = np.array([landmarks[mcp[i]].x, landmarks[mcp[i]].y, landmarks[mcp[i]].z])
+
+            # Distance from MCP joint to tip vs pip
+            tip_dist = np.linalg.norm(tip - base)
+            pip_dist = np.linalg.norm(pip - base)
 
             if i == 0:
-                tip_x = landmarks[tips[i]].x
-                pip_x = landmarks[pips[i]].x
-                if is_right:
-                    if tip_x < pip_x:
-                        count += 1
-                else:
-                    if tip_x > pip_x:
-                        count += 1
+                # Thumb: check if tip is farther from MCP than pip AND extends outward
+                if tip_dist > pip_dist * 1.15:
+                    count += 1
             else:
-                if tip_y < pip_y:
+                # Other fingers: tip significantly farther than pip + tip above pip in y
+                tip_y = landmarks[tips[i]].y
+                pip_y = landmarks[pips[i]].y
+                if tip_dist > pip_dist * 1.1 and tip_y < pip_y + 0.03:
                     count += 1
         return count
 
