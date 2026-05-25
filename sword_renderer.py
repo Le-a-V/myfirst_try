@@ -254,7 +254,11 @@ class SwordRenderer:
         if key == glfw.KEY_ESCAPE and action == glfw.PRESS:
             self.running = False
 
-    def update_camera(self, dt):
+    def update_camera(self, dt, target_pos=None):
+        if target_pos is not None:
+            # Smooth camera target toward hand position
+            self.camera_target = self.camera_target + (target_pos - self.camera_target) * min(dt * 3.0, 1.0)
+
         self.camera_angle_h += dt * 0.3
         self.camera_angle_v = np.clip(self.camera_angle_v, 0.1, np.pi / 2 - 0.1)
 

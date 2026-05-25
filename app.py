@@ -8,9 +8,17 @@ from sword_formation import SwordFormation
 from sword_renderer import SwordRenderer
 
 
+def map_hand_to_3d(hand_center, depth):
+    """Map normalized (0-1) hand coords to 3D world space."""
+    x = (hand_center[0] - 0.5) * 8.0
+    y = (0.5 - hand_center[1]) * 5.0
+    z = (depth - 3.0) * 2.0
+    return np.array([x, y, z], dtype=np.float32)
+
+
 def main():
     tracker = HandTracker()
-    formation = SwordFormation(num_swords=12)
+    formation = SwordFormation(num_swords=36)
     renderer = SwordRenderer(width=1280, height=720)
 
     renderer.init_gl()
@@ -29,7 +37,7 @@ def main():
             if info:
                 with hand_lock:
                     hand_info = info
-            time.sleep(0.005)  # ~200fps max
+            time.sleep(0.005)
 
     thread = threading.Thread(target=camera_thread, daemon=True)
     thread.start()
@@ -43,7 +51,6 @@ def main():
         dt = current_time - last_time
         last_time = current_time
 
-        # Clamp dt to avoid huge jumps
         if dt > 0.1:
             dt = 0.016
 
@@ -54,16 +61,25 @@ def main():
         models = formation.compute_target_formation(current_hand_info, dt)
         renderer.set_sword_models(models)
 
-        # Update camera
-        renderer.update_camera(dt)
+        # Camera follows hand position
+        cam_target = None
+        if current_hand_info and current_hand_info["hand_detected"]:
+            cam_target = map_hand_to_3d(
+                current_hand_info["smoothed_center"],
+                current_hand_info["smoothed_depth"],
+            )
 
-        # Render
+        renderer.update_camera(dt, cam_target)
         renderer.render(current_time)
 
         frame_count += 1
         if current_time - fps_update_time >= 1.0:
             fps = frame_count / (current_time - fps_update_time)
-            glfw.set_window_title(renderer.window, f"Sword Array | {hand_info.get('finger_count', '?') if hand_info else '?'} fingers | FPS: {fps:.0f}")
+            fc = hand_info.get("finger_count", "?") if hand_info else "?"
+            glfw.set_window_title(
+                renderer.window,
+                f"Sword Array | {fc} fingers | FPS: {fps:.0f}",
+            )
             frame_count = 0
             fps_update_time = current_time
 
