@@ -176,6 +176,7 @@ class SwordRenderer:
 
         self.current_models = None
         self.running = False
+        self.camera_pos = np.array([0.0, 5.0, 10.0], dtype=np.float32)
 
     def init_gl(self):
         if not glfw.init():
@@ -266,6 +267,7 @@ class SwordRenderer:
         target = Vector3(self.camera_target)
         up = Vector3([0.0, 1.0, 0.0])
         self.view = Matrix44.look_at(eye, target, up)
+        self.camera_pos = np.array([cam_x, cam_y, cam_z], dtype=np.float32)
 
     def set_sword_models(self, models):
         """models: list of 4x4 numpy matrices (one per sword)."""
@@ -278,7 +280,6 @@ class SwordRenderer:
 
         glfw.poll_events()
         self.ctx.clear(0.04, 0.02, 0.08, 1.0)
-        self.ctx.clear()
 
         # ── Render particles (background glow) ──
         self.particle_prog["u_view"].write(self.view.astype(np.float32).tobytes())
@@ -310,11 +311,7 @@ class SwordRenderer:
             self.sword_prog["u_view"].write(self.view.astype(np.float32).tobytes())
             self.sword_prog["u_projection"].write(self.projection.astype(np.float32).tobytes())
             self.sword_prog["u_light_pos"].write(np.array([5.0, 8.0, 5.0], dtype=np.float32).tobytes())
-            self.sword_prog["u_camera_pos"].write(
-                np.array(self.view.inverse[3, :3], dtype=np.float32).tobytes()
-                if hasattr(self.view, 'inverse') else
-                np.array([0.0, 5.0, 10.0], dtype=np.float32).tobytes()
-            )
+            self.sword_prog["u_camera_pos"].write(self.camera_pos.tobytes())
             self.sword_prog["u_ambient"].write(np.array([0.15, 0.12, 0.2], dtype=np.float32).tobytes())
             self.sword_prog["u_time"].write(np.array([time], dtype=np.float32).tobytes())
 
