@@ -168,7 +168,7 @@ class SwordRenderer:
 
         self.camera_angle_h = 0.5
         self.camera_angle_v = 0.4
-        self.camera_distance = 8.0
+        self.camera_distance = 10.0
         self.camera_target = np.array([0.0, 0.0, 0.0], dtype=np.float32)
 
         self.current_models = None

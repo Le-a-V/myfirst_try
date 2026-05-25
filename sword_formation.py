@@ -3,7 +3,8 @@ from pyrr import Matrix44, Vector3, Quaternion
 
 
 NUM_SWORDS = 60
-TRANSITION_SPEED = 4.0  # how fast swords lerp to target (units/sec)
+TRANSITION_SPEED = 4.0
+FORMATION_SCALE = 0.4  # controls overall screen coverage
 
 
 def fibonacci_sphere(n):
@@ -87,10 +88,10 @@ class SwordFormation:
         self.sphere_angle = 0.0
 
     def _map_hand_to_3d(self, hand_center, depth):
-        """Map normalized (0-1) hand coords to 3D world space."""
-        x = (hand_center[0] - 0.5) * 8.0
-        y = (0.5 - hand_center[1]) * 5.0
-        z = (depth - 3.0) * 2.0
+        s = FORMATION_SCALE
+        x = (hand_center[0] - 0.5) * 8.0 * s
+        y = (0.5 - hand_center[1]) * 5.0 * s
+        z = (depth - 3.0) * 2.0 * s
         return np.array([x, y, z], dtype=np.float32)
 
     def compute_target_formation(self, hand_info, dt):
@@ -126,7 +127,7 @@ class SwordFormation:
     def _sphere_formation(self, center, radius_factor, dt):
         """Swords on a Fibonacci sphere surface."""
         self.sphere_angle += dt * 0.8
-        radius = 2.0 * radius_factor
+        radius = 0.8 * radius_factor
 
         sphere_points = fibonacci_sphere(self.num_swords)
 
@@ -166,14 +167,14 @@ class SwordFormation:
         perp1 = normalize(perp1)
         perp2 = normalize(np.cross(axis, perp1))
 
-        height_range = 2.5 * radius_factor
+        height_range = 1.2 * radius_factor
         turns = 4.0
 
         half = self.num_swords // 2
         targets = [None] * self.num_swords
 
         # Inner layer: smaller radius, faster rotation
-        inner_radius = 0.6 * radius_factor
+        inner_radius = 0.3 * radius_factor
         inner_speed = self.spiral_phase * 2.0  # fast
         for i in range(half):
             t = i / float(half)
@@ -186,7 +187,7 @@ class SwordFormation:
             targets[i] = (pos, tangent)
 
         # Outer layer: larger radius, slower rotation
-        outer_radius = 1.2 * radius_factor
+        outer_radius = 0.6 * radius_factor
         outer_speed = self.spiral_phase * 0.6  # slow
         for i in range(half, self.num_swords):
             t = (i - half) / float(self.num_swords - half)
@@ -205,7 +206,7 @@ class SwordFormation:
         ftip_dir = hand_info.get("fingertip_dir", np.array([0.0, -1.0]))
         axis = np.array([ftip_dir[0], -ftip_dir[1], 0.0], dtype=np.float32)
         axis = normalize(axis)
-        spacing = 0.6 * radius_factor
+        spacing = 0.25 * radius_factor
 
         targets = []
         for i in range(self.num_swords):
@@ -217,7 +218,7 @@ class SwordFormation:
     def _triangle_formation(self, center_3d, radius_factor, dt):
         """Triangle formation that slowly rotates."""
         self.sphere_angle += dt * 1.0
-        size = 1.8 * radius_factor
+        size = 0.8 * radius_factor
         angle = self.sphere_angle
 
         tri_vertices = [
@@ -245,7 +246,7 @@ class SwordFormation:
 
     def _square_formation(self, center_3d, radius_factor):
         """Square formation."""
-        size = 1.5 * radius_factor
+        size = 0.7 * radius_factor
         targets = []
         for i in range(self.num_swords):
             quadrant = i / float(self.num_swords)
@@ -262,7 +263,7 @@ class SwordFormation:
     def _circle_formation(self, center_3d, radius_factor, dt):
         """Large circle formation."""
         self.sphere_angle += dt * 0.6
-        radius = 2.5 * radius_factor
+        radius = 1.0 * radius_factor
         angle_base = self.sphere_angle
 
         targets = []

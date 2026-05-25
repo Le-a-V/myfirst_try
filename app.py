@@ -10,9 +10,10 @@ from sword_renderer import SwordRenderer
 
 def map_hand_to_3d(hand_center, depth):
     """Map normalized (0-1) hand coords to 3D world space."""
-    x = (hand_center[0] - 0.5) * 8.0
-    y = (0.5 - hand_center[1]) * 5.0
-    z = (depth - 3.0) * 2.0
+    s = 0.4  # same as FORMATION_SCALE
+    x = (hand_center[0] - 0.5) * 8.0 * s
+    y = (0.5 - hand_center[1]) * 5.0 * s
+    z = (depth - 3.0) * 2.0 * s
     return np.array([x, y, z], dtype=np.float32)
 
 
