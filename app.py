@@ -10,10 +10,9 @@ from sword_renderer import SwordRenderer
 
 def map_hand_to_3d(hand_center, depth):
     """Map normalized (0-1) hand coords to 3D world space."""
-    s = 0.4  # same as FORMATION_SCALE
-    x = (hand_center[0] - 0.5) * 8.0 * s
-    y = (0.5 - hand_center[1]) * 5.0 * s
-    z = (depth - 3.0) * 2.0 * s
+    x = (hand_center[0] - 0.5) * 5.0
+    y = (0.5 - hand_center[1]) * 3.0
+    z = (depth - 3.0) * 0.8
     return np.array([x, y, z], dtype=np.float32)
 
 
@@ -62,15 +61,8 @@ def main():
         models = formation.compute_target_formation(current_hand_info, dt)
         renderer.set_sword_models(models)
 
-        # Camera follows hand position
-        cam_target = None
-        if current_hand_info and current_hand_info["hand_detected"]:
-            cam_target = map_hand_to_3d(
-                current_hand_info["smoothed_center"],
-                current_hand_info["smoothed_depth"],
-            )
-
-        renderer.update_camera(dt, cam_target)
+        # Camera stays at origin so formation moves freely across screen
+        renderer.update_camera(dt)
         renderer.render(current_time)
 
         frame_count += 1

@@ -88,10 +88,9 @@ class SwordFormation:
         self.sphere_angle = 0.0
 
     def _map_hand_to_3d(self, hand_center, depth):
-        s = FORMATION_SCALE
-        x = (hand_center[0] - 0.5) * 8.0 * s
-        y = (0.5 - hand_center[1]) * 5.0 * s
-        z = (depth - 3.0) * 2.0 * s
+        x = (hand_center[0] - 0.5) * 5.0
+        y = (0.5 - hand_center[1]) * 3.0
+        z = (depth - 3.0) * 0.8
         return np.array([x, y, z], dtype=np.float32)
 
     def compute_target_formation(self, hand_info, dt):
