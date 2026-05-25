@@ -102,7 +102,7 @@ PARTICLE_FRAGMENT = """
 
 # ─── Sword mesh generator ──────────────────────────────────
 
-def create_sword_mesh(scale=0.3):
+def create_sword_mesh(scale=0.2):
     """Generate a simple sword as a collection of box primitives."""
     all_verts = []
     all_norms = []
@@ -197,6 +197,7 @@ class SwordRenderer:
 
         glfw.set_scroll_callback(self.window, self._scroll_callback)
         glfw.set_key_callback(self.window, self._key_callback)
+        glfw.set_framebuffer_size_callback(self.window, self._resize_callback)
 
         self.ctx = moderngl.create_context()
         self.ctx.enable(moderngl.DEPTH_TEST)
@@ -253,6 +254,12 @@ class SwordRenderer:
     def _key_callback(self, window, key, scancode, action, mods):
         if key == glfw.KEY_ESCAPE and action == glfw.PRESS:
             self.running = False
+
+    def _resize_callback(self, window, width, height):
+        self.width = width
+        self.height = height
+        self.ctx.viewport = (0, 0, width, height)
+        self._update_projection()
 
     def update_camera(self, dt, target_pos=None):
         if target_pos is not None:
